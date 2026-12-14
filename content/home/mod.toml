@@ -132,4 +132,6 @@ fixed = [
     "Abandoned handshakes could fill the server's history of 2048 connect tokens and keep new clients out until those tokens expired. When the history is full, an attempt that can no longer complete gives up its place. A token that connected never does before it expires.",
     "A build for Xbox would have had no random source and said nothing. It now fails to compile. dream-net doesn't support Xbox.",
     "Three comments said a client refuses a token it already used. Since 2.1.0 only the server does.",
+    "The documentation's first program, and its example of a schema mismatch, never connected: since 2.0.0 a server refuses a 30-second token minted in the second it starts. Both now ask for 60 seconds.",
+    "The documentation called l3i's module `@dream/net`. It is `@dream/udp`.",
 ]

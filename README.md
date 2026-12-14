@@ -71,7 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - **Bounded memory.** Every queue has a limit, and what a peer can make a connection hold on
   receive is at most `max_pending_bytes + 2 * max_parked_bytes`. Remote input never panics.
 
-Luau scripts reach dream-net through [l3i](https://github.com/DreamWeave-MP/l3i)'s `@dream/net`
+Luau scripts reach dream-net through [l3i](https://github.com/DreamWeave-MP/l3i)'s `@dream/udp`
 module.
 
 ## Where to read next

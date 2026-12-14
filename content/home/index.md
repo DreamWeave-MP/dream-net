@@ -77,8 +77,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 Luau scripts reach it through [l3i](https://github.com/DreamWeave-MP/l3i), which binds dream-net as
-the `@dream/net` module. The host still creates servers in Rust: the private key never reaches a
-script.
+the `@dream/udp` module. A server's private key never reaches a script.
 
 ## Documentation
 

@@ -57,11 +57,17 @@ accepting clients. `time` is the host's clock now.
 
 Errors: `Error::Config` for a transport configuration or schema that `validate_for` refuses;
 `Error::Netcode` for a `max_clients` outside 1 to 256 or a socket that cannot bind.
+[Where a server listens](@/docs/hosts.md#where-a-server-listens) lists the reasons it can't.
 
 The server accepts connect tokens under these rules, all netcode's:
 
 - **Single use.** A token that established a session admits nothing again on this server, from
   any address, even after that session ended.
+- **One token, one client.** The server answers a request with a challenge sealed for that token and
+  that attempt. A response that carries any other challenge is ignored.
+- **At most 2048 tokens.** The server remembers every token it was shown until the token expires,
+  and ignores new ones while it has no room. A token whose attempt ran out without connecting, after
+  twice its `timeout_seconds`, makes room if it must. Short token lifetimes keep the number down.
 - **Expiry.** A token whose expire timestamp is not later than the server's wall clock is
   refused.
 - **The start floor.** At start the server records the wall-clock second plus its maximum token
