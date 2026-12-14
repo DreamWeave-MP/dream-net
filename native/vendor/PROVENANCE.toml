@@ -57,9 +57,9 @@ path = "netcode/netcode.c"
 upstream = "netcode"
 upstream_path = "netcode.c"
 git_blob = "34ea1bdfbb1816840e67b42b1e3d0ce2cfe824e7"
-sha256 = "78b27f908cca4156e0a96b5c17c1be5d8b52154cfb69bb2ad04519e96879e117"
+sha256 = "8683e066bc8b831dbd1d38781c66c3659c0a0a5209bbb7776dfcf275167780c9"
 role = "source"
-patched_by = "0001-netcode-server-port-zero-public-address.patch, 0002-netcode-windows-exclusive-address-use.patch, 0003-netcode-windows-keep-socket-error.patch, 0004-netcode-server-bind-address.patch"
+patched_by = "0001-netcode-server-port-zero-public-address.patch, 0002-netcode-windows-exclusive-address-use.patch, 0003-netcode-windows-keep-socket-error.patch, 0004-netcode-server-bind-address.patch, 0005-netcode-bind-challenge-to-connect-token.patch"
 
 [[file]]
 path = "netcode/netcode.h"
@@ -163,3 +163,10 @@ sha256 = "8e93d46c681e656bc25c03ba2eaf9c895d34409dddd644dd23c0f778dfb0a4d4"
 applies_to = "netcode/netcode.h, netcode/netcode.c"
 approved = "2026-12-14, project owner"
 reason = "netcode_server_create_dual binds the unspecified address on the public address's port, so a server created for 127.0.0.1 also accepts datagrams from the network. netcode_server_config_t gains bind_address, the address to bind, whose family must be one of the server's public ones; NULL, the default, binds every interface as before. dream-net always sets it, to the public address unless the host names another. Not yet sent upstream."
+
+[[patch]]
+file = "0005-netcode-bind-challenge-to-connect-token.patch"
+sha256 = "94307ac29bd119adadbcb9e7c3a3d8938bfc7bedcd8966bfa8476ad8aaf1f5f0"
+applies_to = "netcode/netcode.c"
+approved = "2026-12-14, project owner"
+reason = "netcode_server_process_connection_response_packet takes the client id and user data from the challenge token without checking that the challenge token was issued for the connect token and attempt its encryption mapping belongs to. The challenge token is now sealed with the connect token's MAC and the attempt's server nonce as associated data and opened with those of the mapping the response arrived under, so it decrypts only for them. Only the server seals and opens challenge tokens and their size and framing are unchanged, so the wire format is too. Not yet sent upstream."
