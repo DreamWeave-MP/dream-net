@@ -12,6 +12,7 @@ is byte-identical to upstream at its pin.
 | `0004-netcode-server-bind-address.patch` | `netcode/netcode.h`, `netcode/netcode.c` | A server always listened on every interface, whatever address it was given, so one created for 127.0.0.1 was open to the network. The server config can name the address to bind; without one nothing changes. Not yet sent upstream. |
 | `0005-netcode-bind-challenge-to-connect-token.patch` | `netcode/netcode.c` | The server accepted a connection response without checking that its challenge token was issued for the connect token that opened the attempt. A challenge token now authenticates the token's MAC and the attempt's server nonce and only decrypts for them. The packets keep their format, so peers of either version connect. Not yet sent upstream. |
 | `0006-netcode-release-lapsed-handshakes.patch` | `netcode/netcode.c` | The server remembers 2048 connect tokens and kept one that was presented but never connected for the token's whole life, so abandoned handshakes could fill the history and keep new clients out. When the history is full, an attempt that can no longer complete gives up its place. A token that connected, or ended its handshake, still keeps its place until it expires. Not yet sent upstream. |
+| `0007-sodium-refuse-xbox-builds.patch` | `netcode/sodium/sodium.c` | Built for Xbox, the bundled libsodium leaves out its only random source and reports nothing, so keys and nonces would be whatever was in memory. Such a build now stops with an error. Not yet sent upstream. |
 
 A patch:
 

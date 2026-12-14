@@ -83,8 +83,9 @@ path = "netcode/sodium/sodium.c"
 upstream = "netcode"
 upstream_path = "sodium/sodium.c"
 git_blob = "a21ac6d9fa1633751ef9a60b5b6841d64ebbfea0"
-sha256 = "b2bf049faccbcf18725c6805cdafe409f332604477e17e4224df152ee3eb0dd5"
+sha256 = "818e7cdabe2256b52f9de8cb0425caebee93a08ac611dc811977234aea66d7d4"
 role = "source"
+patched_by = "0007-sodium-refuse-xbox-builds.patch"
 
 [[file]]
 path = "netcode/sodium/sodium.h"
@@ -177,3 +178,10 @@ sha256 = "5a292c65fd50aaba81d559bfab43c6c612121b238c49b0ebe685c29a64b6b1ac"
 applies_to = "netcode/netcode.c"
 approved = "2026-12-14, project owner"
 reason = "netcode_connect_token_entries_find_or_add keeps a pending entry, whose connect token was presented but never connected, until that token expires, so abandoned handshakes can fill the 2048-entry history and every new connect token is refused for as long as they live. A pending entry now records when its attempt can no longer complete (two timeouts after it was created: the last request it admits, plus the life of the encryption mapping that request renews) and gives way after that, only when the history has no free or expired entry. Consumed entries still live until their connect tokens expire, so a token that established a session is never reopened, and a token without a timeout is treated as before. Not yet sent upstream."
+
+[[patch]]
+file = "0007-sodium-refuse-xbox-builds.patch"
+sha256 = "9cebf8c847443d191e9b8c6150f7c68f5eabc3587a587b73b9b5b4ebda985218"
+applies_to = "netcode/sodium/sodium.c"
+approved = "2026-12-14, project owner"
+reason = "On Windows randombytes_sysrandom_buf compiles its RtlGenRandom call out under _XBOX_ONE and _GAMING_XBOX and puts nothing in its place, so the buffer keeps its old contents and every key, salt and nonce drawn from it is predictable, with no error. dream-net does not support Xbox, and a build that defines either macro now fails at compile time. Not yet sent upstream."
