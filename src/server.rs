@@ -30,7 +30,9 @@
 //!   first presented it (its address and the client salt it drew in `connect`) for the token's
 //!   `timeout_seconds`, so a handshake that loses a packet can still complete, while another
 //!   attempt with the same token, from another address or from a later `connect` on the same
-//!   socket, is refused.
+//!   socket, is refused. The server remembers 2048 tokens until they expire and refuses new
+//!   ones when it has no room. A token whose attempt ran out without connecting (after twice
+//!   its `timeout_seconds`) gives up its place then, and only then could it be presented again.
 //! - **Expiry.** A token whose expire timestamp is not later than the server's wall clock is
 //!   refused.
 //! - **The start floor.** When the server starts it records

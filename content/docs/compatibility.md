@@ -37,7 +37,7 @@ fingerprint.
 
 | Dependency | Version | For |
 |---|---|---|
-| netcode (C, vendored) | v1.5.0, plus three local patches | Connect tokens, encryption, slots, timeouts |
+| netcode (C, vendored) | v1.5.0, plus seven local patches | Connect tokens, encryption, slots, timeouts |
 | reliable (C, vendored) | v1.4.6 | Acknowledgements, fragmentation, link statistics |
 | `sha2` | `0.11.1`, no default features | The schema fingerprint |
 | `cc` (build) | `1.9` or newer | Driving the verified Clang from `build.rs` |
@@ -45,7 +45,9 @@ fingerprint.
 The C is vendored from upstream at pinned commits, with a SHA-256 for every file, and checked
 against upstream plus dream-net's patches before each release. The patches make a server on port
 0 advertise the port it bound, hold its ports exclusively on Windows, and keep the cause of a
-socket failure on Windows. An upgrade is a deliberate change that reruns the golden, fuzz and soak
+socket failure on Windows. They let a server bind one address, tie each challenge to the connect
+token it answers, make room for new clients when abandoned handshakes fill the token history, and
+refuse to build for Xbox, where the bundled cryptography has no random source. An upgrade is a deliberate change that reruns the golden, fuzz and soak
 tests. netcode brings a subset of libsodium for its cryptography. Any `sha2` 0.11 computes the
 same digest.
 

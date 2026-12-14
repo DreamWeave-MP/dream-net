@@ -126,10 +126,10 @@ pub use sequence::Seq16;
 ///
 /// [`generate_connect_token`] stamps the token with the wall clock (whole Unix seconds) and
 /// makes it expire `expire_seconds` later (never, if negative). Each token admits exactly one
-/// session, and one connection attempt: once passed to `connect` it is refused if passed again
-/// in the same process, and a host must never store a token and present it again after a
-/// restart; mint a new token for every attempt. A server refuses a token whose expiry is not later than its start second plus its
-/// maximum token lifetime (30 seconds with [`Server::new`]; see
+/// session, and is meant for one connection attempt: mint a new token for every attempt. The
+/// server enforces this, not the client, so a host must never store a token and present it
+/// again after a restart. A server refuses a token whose expiry is not later than its start
+/// second plus its maximum token lifetime (30 seconds with [`Server::new`]; see
 /// [`Server::with_max_token_lifetime`]), so mint a token after the server has started, and,
 /// when the server's private key outlives the server, never with a lifetime above that
 /// maximum: only tokens within it are protected against being replayed to a restarted server.

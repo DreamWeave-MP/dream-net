@@ -193,9 +193,9 @@ impl Client {
     /// Starts connecting with a connect token. An attempt or connection in progress is ended
     /// first.
     ///
-    /// A connect token admits one connection attempt: once passed to `connect` it is refused
-    /// if passed again in the same process, by this client or any other, and a host must never
-    /// store a token and present it again after a restart; mint a new token for every attempt.
+    /// A connect token admits one connection attempt: mint a new one for every attempt.
+    /// The client doesn't check this: it presents whatever token it is given, and the server
+    /// refuses a used one. A host must never store a token and present it again after a restart.
     /// A token that lists several servers is still tried against each of them within the one
     /// attempt. The server refuses a token that already established a session there, and one
     /// under its start floor (see [Connect tokens](crate::server#connect-tokens)); it does not
