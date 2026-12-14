@@ -9,13 +9,13 @@ kind = "reference"
 
 ## Versions
 
-dream-net is at 2.x: releases in 2.x keep the Rust API compatible, as Cargo's semver rules expect.
+dream-net is at 3.x: releases in 3.x keep the Rust API compatible, as Cargo's semver rules expect.
 A minor release adds API or changes the transport underneath; a patch release only fixes.
 
 Peers must speak the same netcode protocol and the same wire version, and share a schema
 fingerprint.
 
-- **netcode protocol.** 2.1.0 speaks NETCODE 1.03 (netcode 1.5.0), which derives fresh packet
+- **netcode protocol.** 2.1.0 and later speak NETCODE 1.03 (netcode 1.5.0), which derives fresh packet
   keys for every connection attempt and fixes
   [GHSA-8mrq-q9c6-h23v](https://github.com/mas-bandwidth/netcode/security/advisories/GHSA-8mrq-q9c6-h23v).
   2.0.0 and every 1.x release speak NETCODE 1.02. The two never connect: a server ignores the

@@ -117,3 +117,19 @@ changed = [
 fixed = [
     "GHSA-8mrq-q9c6-h23v: with netcode 1.4.10 and earlier, a retried unfinished handshake with the same connect token, or one token listing several servers, could encrypt different packets under the same key and nonce, which exposes plaintext and allows forging those packets. 2.0.0 blocked the retried handshake within one process only; 1.x did not block it at all.",
 ]
+
+# Major for ServerConfig's new field and for what a server binds. The wire is unchanged.
+[[releases]]
+version = "3.0.0"
+date = 2026-12-14
+summary = "A server listens only on the address it is given, and the handshake is stricter about which challenge answers which connect token. 3.0.0 and 2.1.0 peers connect to each other."
+breaking = [
+    "A server binds `public_address` and nothing else. Until now it bound every interface on that port, so a server created for `127.0.0.1` was open to the network. If clients reach yours through an address the machine doesn't have (NAT, a cloud provider's public IP), set `bind_address`, or `Server::new` fails with `AddrNotAvailable`.",
+    "`ServerConfig` has a new field, `bind_address: Option<SocketAddr>`. `None` binds the public address. `0.0.0.0` or `[::]` with the port listens on every interface, as before.",
+]
+fixed = [
+    "The server took a connecting client's id and user data from its challenge without checking that the challenge was issued for the connect token that opened the attempt. Each challenge is now sealed for one token and one attempt.",
+    "Abandoned handshakes could fill the server's history of 2048 connect tokens and keep new clients out until those tokens expired. When the history is full, an attempt that can no longer complete gives up its place. A token that connected never does before it expires.",
+    "A build for Xbox would have had no random source and said nothing. It now fails to compile. dream-net doesn't support Xbox.",
+    "Three comments said a client refuses a token it already used. Since 2.1.0 only the server does.",
+]
