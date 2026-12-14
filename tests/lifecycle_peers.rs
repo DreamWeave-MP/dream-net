@@ -354,6 +354,7 @@ fn time_that_goes_backwards_or_is_not_finite_is_ignored() {
     let mut odd = dream_net::Server::new(
         ServerConfig {
             public_address: localhost(),
+            bind_address: None,
             protocol_id: PROTOCOL,
             max_clients: 1,
             transport: TransportConfig::default(),
@@ -450,6 +451,7 @@ fn creation_errors_are_netcode_errors() {
     let key = dream_net::generate_key();
     let config = |address: SocketAddr, max_clients| ServerConfig {
         public_address: address,
+        bind_address: None,
         protocol_id: PROTOCOL,
         max_clients,
         transport: TransportConfig::default(),
@@ -467,7 +469,7 @@ fn creation_errors_are_netcode_errors() {
         "{refused}"
     );
     // a socket some other program holds on that port
-    let other = UdpSocket::bind("0.0.0.0:0").unwrap();
+    let other = UdpSocket::bind("127.0.0.1:0").unwrap();
     let port = other.local_addr().unwrap().port();
     let refused = dream_net::Server::new(
         config(SocketAddr::new(localhost().ip(), port), 1),

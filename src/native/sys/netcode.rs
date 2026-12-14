@@ -117,6 +117,7 @@ unsafe extern "C" {
     ) -> c_int;
     pub(crate) fn dn_native_nc_server_create(
         address: *const c_char,
+        bind_address: *const c_char,
         protocol_id: u64,
         private_key: *const u8,
         max_connect_token_lifetime: c_int,

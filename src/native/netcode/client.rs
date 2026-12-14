@@ -2,7 +2,6 @@
 
 use core::ffi::c_int;
 use std::fmt;
-use std::io;
 use std::net::SocketAddr;
 use std::ptr::NonNull;
 
@@ -122,14 +121,7 @@ impl Client {
     /// address with a non-zero scope id (netcode cannot bind one: refused rather than bound
     /// without it), or when the native library cannot be initialised.
     pub fn new(bind_address: SocketAddr, time: f64) -> Result<Self, Error> {
-        if let SocketAddr::V6(v6) = bind_address
-            && v6.scope_id() != 0
-        {
-            return Err(Error::Io(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "netcode cannot bind an IPv6 address with a scope id",
-            )));
-        }
+        address::check_bindable(bind_address)?;
         if !sys::ensure_init() {
             return Err(super::error::init_failed());
         }

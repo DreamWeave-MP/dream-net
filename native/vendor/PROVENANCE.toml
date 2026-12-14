@@ -57,17 +57,18 @@ path = "netcode/netcode.c"
 upstream = "netcode"
 upstream_path = "netcode.c"
 git_blob = "34ea1bdfbb1816840e67b42b1e3d0ce2cfe824e7"
-sha256 = "5baf0bdd6757626148f778d85618e97a9cde2c27a8a90c0a720bf2be55a3fb43"
+sha256 = "78b27f908cca4156e0a96b5c17c1be5d8b52154cfb69bb2ad04519e96879e117"
 role = "source"
-patched_by = "0001-netcode-server-port-zero-public-address.patch, 0002-netcode-windows-exclusive-address-use.patch, 0003-netcode-windows-keep-socket-error.patch"
+patched_by = "0001-netcode-server-port-zero-public-address.patch, 0002-netcode-windows-exclusive-address-use.patch, 0003-netcode-windows-keep-socket-error.patch, 0004-netcode-server-bind-address.patch"
 
 [[file]]
 path = "netcode/netcode.h"
 upstream = "netcode"
 upstream_path = "netcode.h"
 git_blob = "6468bf3e70f7f9667a566687770a72c524b512a1"
-sha256 = "7291c9b062fd08ef49170f8551e219a641698dac13bf1384f6d7d35ed99d6216"
+sha256 = "3d1590c1c20e41035f43b70f0fb612cb0ee36074fd8224d4d5c4a3dde3da9713"
 role = "header"
+patched_by = "0004-netcode-server-bind-address.patch"
 
 [[file]]
 path = "netcode/test.cpp"
@@ -155,3 +156,10 @@ sha256 = "f38d23e9be69242c3ff75f0b570e71f8734c9a45e324a17a0d617f6a6da6ecf4"
 applies_to = "netcode/netcode.c"
 approved = "2026-11-19, project owner"
 reason = "Every failure path in netcode_socket_create calls netcode_socket_destroy before returning, and on Windows a successful closesocket resets the thread's last error, so the caller could no longer read why the socket failed: a client bind on a taken port reached Rust as an error with no cause. On Unix close leaves errno alone. netcode_socket_destroy now saves WSAGetLastError around closesocket and restores it. Reported upstream: https://github.com/mas-bandwidth/netcode/issues/227."
+
+[[patch]]
+file = "0004-netcode-server-bind-address.patch"
+sha256 = "8e93d46c681e656bc25c03ba2eaf9c895d34409dddd644dd23c0f778dfb0a4d4"
+applies_to = "netcode/netcode.h, netcode/netcode.c"
+approved = "2026-12-14, project owner"
+reason = "netcode_server_create_dual binds the unspecified address on the public address's port, so a server created for 127.0.0.1 also accepts datagrams from the network. netcode_server_config_t gains bind_address, the address to bind, whose family must be one of the server's public ones; NULL, the default, binds every interface as before. dream-net always sets it, to the public address unless the host names another. Not yet sent upstream."

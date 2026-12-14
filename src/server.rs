@@ -92,6 +92,12 @@ pub struct ServerConfig {
     /// The address clients connect to (it goes into connect tokens). Port 0 binds an ephemeral
     /// port and advertises it.
     pub public_address: SocketAddr,
+    /// The local address to bind, of the same address family. `None` binds `public_address`
+    /// itself, so a server public on `127.0.0.1` is reachable from this machine alone. Name
+    /// another when clients reach the server through an address this machine does not have (NAT,
+    /// a cloud provider's public IP), or the unspecified address (`0.0.0.0`, `[::]`) to listen on
+    /// every interface.
+    pub bind_address: Option<SocketAddr>,
     /// netcode's protocol id: the host's protocol family. Schema compatibility is checked
     /// separately, by fingerprint.
     pub protocol_id: u64,
@@ -234,9 +240,10 @@ impl Server {
     /// seconds, which is why a host that keeps its key must not mint longer-lived tokens. See
     /// [Connect tokens](self#connect-tokens) for every rule and the clock each one uses.
     ///
-    /// The socket binds `0.0.0.0` (or `[::]`, IPv6 only) on the public address's port. Port 0
-    /// binds an ephemeral port, which [`address`](Self::address) then reports and which tokens
-    /// must name. Tokens must name the public address exactly (IP and port), so give the
+    /// The socket binds [`ServerConfig::bind_address`], or the public address without one, and
+    /// nothing else (an IPv6 socket takes IPv6 only). Port 0 binds an ephemeral port. A public
+    /// port of 0 becomes the bound one, which [`address`](Self::address) then reports and which
+    /// tokens must name. Tokens must name the public address exactly (IP and port), so give the
     /// address clients will reach the server at: an unspecified public address (`0.0.0.0`,
     /// `[::]`) binds, but no client can complete a connection to it. A `time` that is not
     /// finite is taken as 0.
@@ -244,8 +251,9 @@ impl Server {
     /// # Errors
     ///
     /// [`Error::Config`] for an invalid schema/transport pairing; [`Error::Netcode`] for a
-    /// `max_clients` outside `[1, 256]` or a socket that cannot be bound (a port in use is an
-    /// `Io` error of kind `AddrInUse`).
+    /// `max_clients` outside `[1, 256]` or a socket that cannot be bound (an `Io` error: a port in
+    /// use is of kind `AddrInUse`, an address this machine does not have `AddrNotAvailable`, and a
+    /// bind address of another family than the public one `InvalidInput`).
     pub fn new(
         config: ServerConfig,
         private_key: &netcode::Key,
@@ -290,13 +298,15 @@ impl Server {
     ) -> Result<Self, Error> {
         let shared = Shared::new(schema, config.transport)?;
         let time = if time.is_finite() { time } else { 0.0 };
+        let mut options = netcode::ServerOptions::default()
+            .with_max_connect_token_lifetime(max_connect_token_lifetime_seconds);
+        options.bind_address = config.bind_address;
         let mut netcode = netcode::Server::with_options(
             config.public_address,
             config.protocol_id,
             private_key,
             time,
-            netcode::ServerOptions::default()
-                .with_max_connect_token_lifetime(max_connect_token_lifetime_seconds),
+            options,
         )?;
         netcode.start(config.max_clients)?;
         let slots = (0..config.max_clients)

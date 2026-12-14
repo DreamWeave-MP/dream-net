@@ -12,11 +12,12 @@ shows them in use.
 
 ## ServerConfig
 
-{{ api_signature(value="struct ServerConfig { pub public_address: SocketAddr, pub protocol_id: u64, pub max_clients: usize, pub transport: TransportConfig }") }}
+{{ api_signature(value="struct ServerConfig { pub public_address: SocketAddr, pub bind_address: Option<SocketAddr>, pub protocol_id: u64, pub max_clients: usize, pub transport: TransportConfig }") }}
 
 | Field | Meaning |
 |---|---|
 | `public_address` | The address clients connect to, which tokens name. Port 0 binds a free port and advertises it |
+| `bind_address` | The local address to bind, of the same family. `None` binds `public_address` itself; `0.0.0.0` or `[::]` listens on every interface |
 | `protocol_id` | netcode's protocol id: the game's protocol family. Tokens minted for another are refused |
 | `max_clients` | Client slots, 1 to 256 |
 | `transport` | The [`TransportConfig`](@/docs/api/transport.md) |

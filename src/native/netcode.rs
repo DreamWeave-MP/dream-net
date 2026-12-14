@@ -102,11 +102,11 @@
 //! Addresses are `SocketAddr`, IPv4 or IPv6, passed to C as `a.b.c.d:port` / `[v6]:port`
 //! strings and read back through the shim's layout-pinned flat form. netcode cannot represent an
 //! IPv6 scope id or flow label: [`Client::new`] refuses a bind address with a scope id
-//! ([`Error::Io`], `InvalidInput`) rather than binding without it; [`Server::new`] (which binds
-//! the unspecified address anyway) and [`generate_connect_token`] ignore both, as
-//! `netcode-official` did. Addresses read back always have both zero.
+//! and [`Server::new`] an address it would bind with one ([`Error::Io`], `InvalidInput`), rather
+//! than binding without it; [`generate_connect_token`] ignores both, as `netcode-official` did. Addresses read back always have both zero.
 //!
 //! A server's public address is what tokens are checked against, byte for byte (IP and port).
+//! It is also the address the server binds, unless [`ServerOptions::bind_address`] names another.
 //! Port 0 binds an ephemeral port, which [`Server::address`]/[`Server::port`] report and tokens
 //! must name (patch 0001). An unspecified public address (`0.0.0.0`/`[::]`) is accepted, but
 //! then only tokens naming that unspecified address pass the check, and a client cannot

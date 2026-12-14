@@ -3,6 +3,7 @@
 use core::ffi::c_int;
 use std::collections::VecDeque;
 use std::fmt;
+use std::io;
 use std::net::SocketAddr;
 use std::ptr::NonNull;
 
@@ -54,6 +55,10 @@ pub struct ServerOptions {
     /// `1..=i32::MAX`. See "Token lifetime and the start floor" in the module docs for exactly
     /// what it refuses.
     pub max_connect_token_lifetime: u32,
+    /// The local address to bind. Default `None`: the public address itself. A host that clients
+    /// reach through another address (NAT, a cloud provider's public IP) binds its own, or the
+    /// unspecified address for every interface.
+    pub bind_address: Option<SocketAddr>,
 }
 
 impl ServerOptions {
@@ -66,12 +71,20 @@ impl ServerOptions {
         self.max_connect_token_lifetime = seconds;
         self
     }
+
+    /// These options with `bind_address` set to `address`.
+    #[must_use]
+    pub fn with_bind_address(mut self, address: SocketAddr) -> Self {
+        self.bind_address = Some(address);
+        self
+    }
 }
 
 impl Default for ServerOptions {
     fn default() -> Self {
         Self {
             max_connect_token_lifetime: Self::DEFAULT_MAX_CONNECT_TOKEN_LIFETIME,
+            bind_address: None,
         }
     }
 }
@@ -118,22 +131,25 @@ impl Server {
 
     /// Creates a server for `public_address`.
     ///
-    /// netcode binds `0.0.0.0:<port>` (IPv4) or `[::]:<port>` (IPv6, v6-only) and accepts
-    /// only connect tokens whose server list contains `public_address` exactly (IP and port).
-    /// Port 0 binds an ephemeral port, which [`address`](Self::address) and
-    /// [`port`](Self::port) then report and which tokens must name (patch 0001). An IPv6
-    /// scope id or flow label is ignored: netcode compares only IP and port. The private key
-    /// is copied into netcode (which zeroes it on destruction) and never kept in Rust.
+    /// Binds `options.bind_address`, or `public_address` without one (patch 0004; netcode itself
+    /// always binds every interface), and accepts only connect tokens whose server list contains
+    /// `public_address` exactly (IP and port). An IPv6 socket is v6-only. Port 0 binds an
+    /// ephemeral port. A public port of 0 becomes the port that was bound (patch 0001), which
+    /// [`address`](Self::address) and [`port`](Self::port) then report and which tokens must name.
+    /// An IPv6 flow label is ignored: netcode compares only IP and port. The private key is copied
+    /// into netcode (which zeroes it on destruction) and never kept in Rust.
     ///
-    /// The port is held exclusively on every platform: the bind fails with `AddrInUse` when
-    /// another socket holds the port on any address, and no other socket can bind it
-    /// afterwards. Windows allows both by default; patch 0002 sets `SO_EXCLUSIVEADDRUSE`.
+    /// The bound address is held exclusively on every platform: the bind fails with `AddrInUse`
+    /// when another socket holds it, and no other socket can take its datagrams afterwards.
+    /// Windows allows both by default; patch 0002 sets `SO_EXCLUSIVEADDRUSE`.
     ///
     /// # Errors
     ///
     /// [`Error::InvalidConnectTokenLifetime`] for a lifetime outside `1..=i32::MAX`;
     /// [`Error::Io`] when the socket cannot be created or bound (a port in use is
-    /// `ErrorKind::AddrInUse`), or when the native library cannot be initialised.
+    /// `ErrorKind::AddrInUse`, one this machine does not have is `ErrorKind::AddrNotAvailable`),
+    /// when the bind address is of another family than `public_address` or has an IPv6 scope id
+    /// (`ErrorKind::InvalidInput`), or when the native library cannot be initialised.
     pub fn with_options(
         public_address: SocketAddr,
         protocol_id: u64,
@@ -147,18 +163,27 @@ impl Server {
             .ok_or(Error::InvalidConnectTokenLifetime(
                 options.max_connect_token_lifetime,
             ))?;
+        let bind_address = options.bind_address.unwrap_or(public_address);
+        address::check_bindable(bind_address)?;
+        if bind_address.is_ipv4() != public_address.is_ipv4() {
+            return Err(Error::Io(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the bind address and the public address are of different families",
+            )));
+        }
         if !sys::ensure_init() {
             return Err(super::error::init_failed());
         }
         let public_address = address::strip_v6_extras(public_address);
         let text = CAddress::new(public_address);
+        let bind_text = CAddress::new(bind_address);
         let time = Time::new(time);
         let mut error: c_int = 0;
         let mut os_error: c_int = 0;
         let shim = {
             let _guard = create_lock();
-            // SAFETY: the library is initialised; `text` is a NUL-terminated string and
-            // `private_key` KEY_BYTES readable bytes, both outliving the call; `error` and
+            // SAFETY: the library is initialised; `text` and `bind_text` are NUL-terminated strings
+            // and `private_key` KEY_BYTES readable bytes, all outliving the call; `error` and
             // `os_error` are writable ints; `lifetime` > 0. The shim builds the config from
             // netcode_default_server_config (no simulator, no overrides), which is every assert
             // of netcode_server_create. The process-global create error it reads is only
@@ -166,6 +191,7 @@ impl Server {
             unsafe {
                 ffi::dn_native_nc_server_create(
                     text.as_ptr(),
+                    bind_text.as_ptr(),
                     protocol_id,
                     private_key.as_ptr(),
                     lifetime,
@@ -189,7 +215,9 @@ impl Server {
         // SAFETY: `raw` is the live server inside `shim`; the call only reads the bound port.
         let port = unsafe { ffi::netcode_server_get_port(raw.as_ptr()) };
         let mut address = public_address;
-        address.set_port(port);
+        if address.port() == 0 {
+            address.set_port(port);
+        }
         Ok(Self {
             shim,
             raw,

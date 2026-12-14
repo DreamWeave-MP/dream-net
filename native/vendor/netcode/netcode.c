@@ -4421,6 +4421,7 @@ void netcode_default_server_config( struct netcode_server_config_t * config )
     config->override_send_and_receive = 0;
     config->send_packet_override = NULL;
     config->receive_packet_override = NULL;
+    config->bind_address = NULL;
 }
 
 struct netcode_server_t
@@ -4555,6 +4556,22 @@ struct netcode_server_t * netcode_server_create_dual( NETCODE_CONST char * serve
         return NULL;
     }
 
+    // dream-net patch 0004: a config may name the address to bind, whose family must be one the
+    // server is public on
+
+    struct netcode_address_t bind_address;
+
+    memset( &bind_address, 0, sizeof( bind_address ) );
+
+    if ( config->bind_address &&
+         ( netcode_parse_address( config->bind_address, &bind_address ) != NETCODE_OK ||
+           ( bind_address.type != server_address1.type && bind_address.type != server_address2.type ) ) )
+    {
+        netcode_printf( NETCODE_LOG_LEVEL_ERROR, "error: failed to parse server bind address\n" );
+        server_create_error = NETCODE_SERVER_CREATE_ERROR_PARSE_ADDRESS_FAILED;
+        return NULL;
+    }
+
     struct netcode_address_t bind_address_ipv4;
     struct netcode_address_t bind_address_ipv6;
 
@@ -4571,6 +4588,8 @@ struct netcode_server_t * netcode_server_create_dual( NETCODE_CONST char * serve
     {
         bind_address_ipv4.type = NETCODE_ADDRESS_IPV4;
         bind_address_ipv4.port = server_address1.type == NETCODE_ADDRESS_IPV4 ? server_address1.port : server_address2.port;
+        if ( bind_address.type == NETCODE_ADDRESS_IPV4 )
+            bind_address_ipv4 = bind_address;
 
         if ( !netcode_server_socket_create( &socket_ipv4, &bind_address_ipv4, NETCODE_SERVER_SOCKET_SNDBUF_SIZE, NETCODE_SERVER_SOCKET_RCVBUF_SIZE, config ) )
         {
@@ -4582,6 +4601,8 @@ struct netcode_server_t * netcode_server_create_dual( NETCODE_CONST char * serve
     {
         bind_address_ipv6.type = NETCODE_ADDRESS_IPV6;
         bind_address_ipv6.port = server_address1.type == NETCODE_ADDRESS_IPV6 ? server_address1.port : server_address2.port;
+        if ( bind_address.type == NETCODE_ADDRESS_IPV6 )
+            bind_address_ipv6 = bind_address;
 
         if ( !netcode_server_socket_create( &socket_ipv6, &bind_address_ipv6, NETCODE_SERVER_SOCKET_SNDBUF_SIZE, NETCODE_SERVER_SOCKET_RCVBUF_SIZE, config ) )
         {
@@ -4611,6 +4632,7 @@ struct netcode_server_t * netcode_server_create_dual( NETCODE_CONST char * serve
     }
 
     server->config = *config;
+    server->config.bind_address = NULL;     // the string is the caller's
     server->socket_holder.ipv4 = socket_ipv4;
     server->socket_holder.ipv6 = socket_ipv6;
     server->address = server_address1;
