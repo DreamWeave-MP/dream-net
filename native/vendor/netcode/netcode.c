@@ -1456,7 +1456,12 @@ void netcode_write_challenge_token( struct netcode_challenge_token_t * challenge
     netcode_assert( buffer - start <= NETCODE_CHALLENGE_TOKEN_BYTES - NETCODE_MAC_BYTES );
 }
 
-int netcode_encrypt_challenge_token( uint8_t * buffer, int buffer_length, uint64_t sequence, uint8_t * key )
+// dream-net patch 0005: what a challenge token belongs to, authenticated but not sent. the mac
+// of the connect token and the server nonce of the attempt it was issued for.
+
+#define NETCODE_CHALLENGE_BINDING_BYTES ( NETCODE_MAC_BYTES + NETCODE_SERVER_NONCE_BYTES )
+
+int netcode_encrypt_bound_challenge_token( uint8_t * buffer, int buffer_length, uint8_t * binding, int binding_length, uint64_t sequence, uint8_t * key )
 {
     netcode_assert( buffer );
     netcode_assert( buffer_length >= NETCODE_CHALLENGE_TOKEN_BYTES );
@@ -1471,25 +1476,35 @@ int netcode_encrypt_challenge_token( uint8_t * buffer, int buffer_length, uint64
         netcode_write_uint64( &p, sequence );
     }
 
-    return netcode_encrypt_aead( buffer, NETCODE_CHALLENGE_TOKEN_BYTES - NETCODE_MAC_BYTES, NULL, 0, nonce, key );
+    return netcode_encrypt_aead( buffer, NETCODE_CHALLENGE_TOKEN_BYTES - NETCODE_MAC_BYTES, binding, (uint64_t) binding_length, nonce, key );
+}
+
+int netcode_encrypt_challenge_token( uint8_t * buffer, int buffer_length, uint64_t sequence, uint8_t * key )
+{
+    return netcode_encrypt_bound_challenge_token( buffer, buffer_length, NULL, 0, sequence, key );
+}
+
+int netcode_decrypt_bound_challenge_token( uint8_t * buffer, int buffer_length, uint8_t * binding, int binding_length, uint64_t sequence, uint8_t * key )
+{
+    netcode_assert( buffer );
+    netcode_assert( buffer_length >= NETCODE_CHALLENGE_TOKEN_BYTES );
+    netcode_assert( key );
+
+    (void) buffer_length;
+
+    uint8_t nonce[12];
+    {
+        uint8_t * p = nonce;
+        netcode_write_uint32( &p, 0 );
+        netcode_write_uint64( &p, sequence );
+    }
+
+    return netcode_decrypt_aead( buffer, NETCODE_CHALLENGE_TOKEN_BYTES, binding, (uint64_t) binding_length, nonce, key );
 }
 
 int netcode_decrypt_challenge_token( uint8_t * buffer, int buffer_length, uint64_t sequence, uint8_t * key )
 {
-    netcode_assert( buffer );
-    netcode_assert( buffer_length >= NETCODE_CHALLENGE_TOKEN_BYTES );
-    netcode_assert( key );
-
-    (void) buffer_length;
-
-    uint8_t nonce[12];
-    {
-        uint8_t * p = nonce;
-        netcode_write_uint32( &p, 0 );
-        netcode_write_uint64( &p, sequence );
-    }
-
-    return netcode_decrypt_aead( buffer, NETCODE_CHALLENGE_TOKEN_BYTES, NULL, 0, nonce, key );
+    return netcode_decrypt_bound_challenge_token( buffer, buffer_length, NULL, 0, sequence, key );
 }
 
 int netcode_read_challenge_token( uint8_t * buffer, int buffer_length, struct netcode_challenge_token_t * challenge_token )
@@ -4270,6 +4285,15 @@ uint8_t * netcode_encryption_manager_get_server_nonce( struct netcode_encryption
     return encryption_manager->server_nonce + index * NETCODE_SERVER_NONCE_BYTES;
 }
 
+void netcode_encryption_manager_get_challenge_binding( struct netcode_encryption_manager_t * encryption_manager, int index, uint8_t * binding )
+{
+    netcode_assert( encryption_manager );
+    netcode_assert( index >= 0 );
+    netcode_assert( index < encryption_manager->num_encryption_mappings );
+    memcpy( binding, encryption_manager->connect_token_mac + index * NETCODE_MAC_BYTES, NETCODE_MAC_BYTES );
+    memcpy( binding + NETCODE_MAC_BYTES, encryption_manager->server_nonce + index * NETCODE_SERVER_NONCE_BYTES, NETCODE_SERVER_NONCE_BYTES );
+}
+
 // ----------------------------------------------------------------
 
 #define NETCODE_MAX_CONNECT_TOKEN_ENTRIES ( NETCODE_MAX_CLIENTS * 8 )
@@ -4285,6 +4309,7 @@ struct netcode_connect_token_entry_t
 {
     int state;
     double time;                    // server time the entry was created. never refreshed afterwards
+    double lapse_time;              // server time after which a pending entry can no longer connect. negative if never
     uint64_t expire_timestamp;      // when the connect token expires, and with it this entry
     uint8_t mac[NETCODE_MAC_BYTES];
     uint8_t client_salt[NETCODE_CONNECT_SALT_BYTES];
@@ -4298,6 +4323,7 @@ void netcode_connect_token_entries_reset( struct netcode_connect_token_entry_t *
     {
         connect_token_entries[i].state = NETCODE_CONNECT_TOKEN_ENTRY_FREE;
         connect_token_entries[i].time = -1000.0;
+        connect_token_entries[i].lapse_time = -1.0;
         connect_token_entries[i].expire_timestamp = 0;
         memset( connect_token_entries[i].mac, 0, NETCODE_MAC_BYTES );
         sodium_memzero( connect_token_entries[i].client_salt, NETCODE_CONNECT_SALT_BYTES );
@@ -4317,9 +4343,16 @@ void netcode_connect_token_entries_reset( struct netcode_connect_token_entry_t *
     reopening the token for another attempt. A consumed entry admits nothing, whatever the
     address, so a connect token is usable for at most one session.
 
-    An entry lives until its connect token expires. A history whose entries all hold unexpired
-    connect tokens refuses a new connect token instead of evicting one, because evicting is
-    how a flood of connect tokens would reopen a token that has already been used.
+    A consumed entry lives until its connect token expires. A history never evicts one to take
+    a new connect token, because evicting is how a flood of connect tokens would reopen a token
+    that has already been used.
+
+    dream-net patch 0006: a pending entry gives way once its handshake has lapsed, but only when
+    the history has no other room. Its connect token established no session, and none can be
+    established from that attempt any more: the last connection request the entry admits comes
+    timeout_seconds after its creation, and an encryption mapping that never connected expires
+    timeout_seconds after the last request. With timeout_seconds of zero or less neither
+    happens, and the entry lives until its connect token expires.
 */
 
 int netcode_connect_token_entries_find_or_add( struct netcode_connect_token_entry_t * connect_token_entries, 
@@ -4341,6 +4374,7 @@ int netcode_connect_token_entries_find_or_add( struct netcode_connect_token_entr
 
     int matching_token_index = -1;
     int free_token_index = -1;
+    int lapsed_token_index = -1;
 
     int i;
     for ( i = 0; i < NETCODE_MAX_CONNECT_TOKEN_ENTRIES; i++ )
@@ -4357,6 +4391,14 @@ int netcode_connect_token_entries_find_or_add( struct netcode_connect_token_entr
         {
             free_token_index = i;
         }
+
+        if ( lapsed_token_index == -1 && 
+             connect_token_entries[i].state == NETCODE_CONNECT_TOKEN_ENTRY_PENDING && 
+             connect_token_entries[i].lapse_time >= 0.0 && 
+             connect_token_entries[i].lapse_time < time )
+        {
+            lapsed_token_index = i;
+        }
     }
 
     // if no entry is found with the mac, this is a new connect token
@@ -4364,10 +4406,14 @@ int netcode_connect_token_entries_find_or_add( struct netcode_connect_token_entr
     if ( matching_token_index == -1 )
     {
         if ( free_token_index == -1 )
+            free_token_index = lapsed_token_index;
+
+        if ( free_token_index == -1 )
             return NETCODE_CONNECT_TOKEN_HISTORY_FULL;
 
         connect_token_entries[free_token_index].state = NETCODE_CONNECT_TOKEN_ENTRY_PENDING;
         connect_token_entries[free_token_index].time = time;
+        connect_token_entries[free_token_index].lapse_time = timeout_seconds > 0 ? ( time + timeout_seconds ) + timeout_seconds : -1.0;
         connect_token_entries[free_token_index].expire_timestamp = expire_timestamp;
         connect_token_entries[free_token_index].address = *address;
         memcpy( connect_token_entries[free_token_index].mac, mac, NETCODE_MAC_BYTES );
@@ -4421,6 +4467,7 @@ void netcode_default_server_config( struct netcode_server_config_t * config )
     config->override_send_and_receive = 0;
     config->send_packet_override = NULL;
     config->receive_packet_override = NULL;
+    config->bind_address = NULL;
 }
 
 struct netcode_server_t
@@ -4555,6 +4602,22 @@ struct netcode_server_t * netcode_server_create_dual( NETCODE_CONST char * serve
         return NULL;
     }
 
+    // dream-net patch 0004: a config may name the address to bind, whose family must be one the
+    // server is public on
+
+    struct netcode_address_t bind_address;
+
+    memset( &bind_address, 0, sizeof( bind_address ) );
+
+    if ( config->bind_address &&
+         ( netcode_parse_address( config->bind_address, &bind_address ) != NETCODE_OK ||
+           ( bind_address.type != server_address1.type && bind_address.type != server_address2.type ) ) )
+    {
+        netcode_printf( NETCODE_LOG_LEVEL_ERROR, "error: failed to parse server bind address\n" );
+        server_create_error = NETCODE_SERVER_CREATE_ERROR_PARSE_ADDRESS_FAILED;
+        return NULL;
+    }
+
     struct netcode_address_t bind_address_ipv4;
     struct netcode_address_t bind_address_ipv6;
 
@@ -4571,6 +4634,8 @@ struct netcode_server_t * netcode_server_create_dual( NETCODE_CONST char * serve
     {
         bind_address_ipv4.type = NETCODE_ADDRESS_IPV4;
         bind_address_ipv4.port = server_address1.type == NETCODE_ADDRESS_IPV4 ? server_address1.port : server_address2.port;
+        if ( bind_address.type == NETCODE_ADDRESS_IPV4 )
+            bind_address_ipv4 = bind_address;
 
         if ( !netcode_server_socket_create( &socket_ipv4, &bind_address_ipv4, NETCODE_SERVER_SOCKET_SNDBUF_SIZE, NETCODE_SERVER_SOCKET_RCVBUF_SIZE, config ) )
         {
@@ -4582,6 +4647,8 @@ struct netcode_server_t * netcode_server_create_dual( NETCODE_CONST char * serve
     {
         bind_address_ipv6.type = NETCODE_ADDRESS_IPV6;
         bind_address_ipv6.port = server_address1.type == NETCODE_ADDRESS_IPV6 ? server_address1.port : server_address2.port;
+        if ( bind_address.type == NETCODE_ADDRESS_IPV6 )
+            bind_address_ipv6 = bind_address;
 
         if ( !netcode_server_socket_create( &socket_ipv6, &bind_address_ipv6, NETCODE_SERVER_SOCKET_SNDBUF_SIZE, NETCODE_SERVER_SOCKET_RCVBUF_SIZE, config ) )
         {
@@ -4611,6 +4678,7 @@ struct netcode_server_t * netcode_server_create_dual( NETCODE_CONST char * serve
     }
 
     server->config = *config;
+    server->config.bind_address = NULL;     // the string is the caller's
     server->socket_holder.ipv4 = socket_ipv4;
     server->socket_holder.ipv6 = socket_ipv6;
     server->address = server_address1;
@@ -5142,10 +5210,14 @@ void netcode_server_process_connection_request_packet( struct netcode_server_t *
     memcpy( challenge_packet.server_nonce, mapping_server_nonce, NETCODE_SERVER_NONCE_BYTES );
     challenge_packet.challenge_token_sequence = server->challenge_sequence;
     netcode_write_challenge_token( &challenge_token, challenge_packet.challenge_token_data, NETCODE_CHALLENGE_TOKEN_BYTES );
-    if ( netcode_encrypt_challenge_token( challenge_packet.challenge_token_data, 
-                                          NETCODE_CHALLENGE_TOKEN_BYTES, 
-                                          server->challenge_sequence, 
-                                          server->challenge_key ) != NETCODE_OK )
+    uint8_t challenge_binding[NETCODE_CHALLENGE_BINDING_BYTES];
+    netcode_encryption_manager_get_challenge_binding( &server->encryption_manager, encryption_index, challenge_binding );
+    if ( netcode_encrypt_bound_challenge_token( challenge_packet.challenge_token_data, 
+                                                NETCODE_CHALLENGE_TOKEN_BYTES, 
+                                                challenge_binding, 
+                                                NETCODE_CHALLENGE_BINDING_BYTES, 
+                                                server->challenge_sequence, 
+                                                server->challenge_key ) != NETCODE_OK )
     {
         netcode_printf( NETCODE_LOG_LEVEL_DEBUG, "server ignored connection request. failed to encrypt challenge token\n" );
         sodium_memzero( &connect_token_private, sizeof( connect_token_private ) );
@@ -5254,10 +5326,24 @@ void netcode_server_process_connection_response_packet( struct netcode_server_t 
 {
     netcode_assert( server );
 
-    if ( netcode_decrypt_challenge_token( packet->challenge_token_data, 
-                                          NETCODE_CHALLENGE_TOKEN_BYTES, 
-                                          packet->challenge_token_sequence, 
-                                          server->challenge_key ) != NETCODE_OK )
+    if ( encryption_index == -1 )
+    {
+        netcode_printf( NETCODE_LOG_LEVEL_DEBUG, "server ignored connection response. no encryption mapping\n" );
+        return;
+    }
+
+    // the challenge token only decrypts for the connect token and attempt it was issued to, so a
+    // client can connect as nobody but the client its own connect token names
+
+    uint8_t challenge_binding[NETCODE_CHALLENGE_BINDING_BYTES];
+    netcode_encryption_manager_get_challenge_binding( &server->encryption_manager, encryption_index, challenge_binding );
+
+    if ( netcode_decrypt_bound_challenge_token( packet->challenge_token_data, 
+                                                NETCODE_CHALLENGE_TOKEN_BYTES, 
+                                                challenge_binding, 
+                                                NETCODE_CHALLENGE_BINDING_BYTES, 
+                                                packet->challenge_token_sequence, 
+                                                server->challenge_key ) != NETCODE_OK )
     {
         netcode_printf( NETCODE_LOG_LEVEL_DEBUG, "server ignored connection response. failed to decrypt challenge token\n" );
         return;
@@ -7472,6 +7558,43 @@ static void test_connect_token()
     check( memcmp( output_token.client_to_server_key, input_token.client_to_server_key, NETCODE_KEY_BYTES ) == 0 );
     check( memcmp( output_token.server_to_client_key, input_token.server_to_client_key, NETCODE_KEY_BYTES ) == 0 );
     check( memcmp( output_token.user_data, input_token.user_data, NETCODE_USER_DATA_BYTES ) == 0 );
+}
+
+static void test_bound_challenge_token()
+{
+    // a challenge token decrypts only for the connect token and the attempt it was issued to
+
+    uint8_t key[NETCODE_KEY_BYTES];
+    netcode_generate_key( key );
+
+    uint8_t binding[NETCODE_CHALLENGE_BINDING_BYTES];
+    netcode_random_bytes( binding, NETCODE_CHALLENGE_BINDING_BYTES );
+
+    uint8_t plain[NETCODE_CHALLENGE_TOKEN_BYTES];
+    memset( plain, 0, sizeof( plain ) );
+    netcode_random_bytes( plain, 8 + NETCODE_USER_DATA_BYTES );
+
+    uint8_t sealed[NETCODE_CHALLENGE_TOKEN_BYTES];
+    memcpy( sealed, plain, sizeof( plain ) );
+    check( netcode_encrypt_bound_challenge_token( sealed, NETCODE_CHALLENGE_TOKEN_BYTES, binding, NETCODE_CHALLENGE_BINDING_BYTES, 1000, key ) == NETCODE_OK );
+
+    uint8_t work[NETCODE_CHALLENGE_TOKEN_BYTES];
+    int i;
+    for ( i = 0; i < NETCODE_CHALLENGE_BINDING_BYTES; i++ )
+    {
+        uint8_t other[NETCODE_CHALLENGE_BINDING_BYTES];
+        memcpy( other, binding, sizeof( binding ) );
+        other[i] ^= 1;
+        memcpy( work, sealed, sizeof( sealed ) );
+        check( netcode_decrypt_bound_challenge_token( work, NETCODE_CHALLENGE_TOKEN_BYTES, other, NETCODE_CHALLENGE_BINDING_BYTES, 1000, key ) != NETCODE_OK );
+    }
+
+    memcpy( work, sealed, sizeof( sealed ) );
+    check( netcode_decrypt_challenge_token( work, NETCODE_CHALLENGE_TOKEN_BYTES, 1000, key ) != NETCODE_OK );
+
+    memcpy( work, sealed, sizeof( sealed ) );
+    check( netcode_decrypt_bound_challenge_token( work, NETCODE_CHALLENGE_TOKEN_BYTES, binding, NETCODE_CHALLENGE_BINDING_BYTES, 1000, key ) == NETCODE_OK );
+    check( memcmp( work, plain, NETCODE_CHALLENGE_TOKEN_BYTES - NETCODE_MAC_BYTES ) == 0 );
 }
 
 static void test_challenge_token()
@@ -11734,8 +11857,8 @@ void test_connect_token_entries()
     check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 110.0, timeout_seconds ) == NETCODE_CONNECT_TOKEN_ENTRY_REFUSED );
     check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_b, mac, salt_a, expire_timestamp, current_timestamp, 110.0, timeout_seconds ) == NETCODE_CONNECT_TOKEN_ENTRY_REFUSED );
 
-    // a history whose entries all hold unexpired connect tokens refuses a new connect token
-    // instead of evicting one
+    // a history whose entries are all consumed or still able to connect refuses a new connect
+    // token instead of evicting one
 
     int i;
     for ( i = 1; i < NETCODE_MAX_CONNECT_TOKEN_ENTRIES; i++ )
@@ -11750,7 +11873,31 @@ void test_connect_token_entries()
     mac[0] = 0xFF;
     mac[1] = 0xFF;
 
-    check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 500.0, timeout_seconds ) == NETCODE_CONNECT_TOKEN_HISTORY_FULL );
+    check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 460.0, timeout_seconds ) == NETCODE_CONNECT_TOKEN_HISTORY_FULL );
+
+    // a pending entry gives way once its handshake has lapsed. the consumed entry never does
+
+    int lapsed = netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 460.1, timeout_seconds );
+    check( lapsed >= 0 );
+    check( lapsed != index );
+    check( connect_token_entries[index].state == NETCODE_CONNECT_TOKEN_ENTRY_CONSUMED );
+
+    for ( i = 2; i < NETCODE_MAX_CONNECT_TOKEN_ENTRIES; i++ )
+    {
+        memset( mac, 0, NETCODE_MAC_BYTES );
+        mac[0] = (uint8_t) i;
+        mac[1] = (uint8_t) ( i >> 8 );
+        mac[2] = 1;
+        check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 460.1, -1 ) >= 0 );
+    }
+
+    // entries with no timeout never lapse, so only the first one taken above gives way
+
+    memset( mac, 0, NETCODE_MAC_BYTES );
+    mac[2] = 2;
+    check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 1000.0, -1 ) == lapsed );
+    mac[2] = 3;
+    check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 1000.0, -1 ) == NETCODE_CONNECT_TOKEN_HISTORY_FULL );
 
     // the consumed entry is still refusing its connect token, and was not evicted by the flood
 
@@ -13735,6 +13882,7 @@ void netcode_test()
         RUN_TEST( test_connect_token_expire_timestamp );
         RUN_TEST( test_generate_connect_token_out_of_range );
         RUN_TEST( test_challenge_token );
+    RUN_TEST( test_bound_challenge_token );
         RUN_TEST( test_connection_request_packet );
         RUN_TEST( test_connection_denied_packet );
         RUN_TEST( test_connection_challenge_packet );

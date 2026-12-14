@@ -15,7 +15,7 @@ they start with `src/`, `tests/` or `examples/`; commands run from the repositor
 | What | Where |
 | --- | --- |
 | Pinned upstream sources | `vendor/`, manifest `vendor/PROVENANCE.toml` |
-| Local changes to upstream C | `patches/` (one: port-0 server public address) |
+| Local changes to upstream C | `patches/` (listed in its `README.md`) |
 | Our C shim and the symbol-prefix header | `csrc/` |
 | Toolchain, flags, LTO, sanitizers, platforms | `BUILD.md` |
 | Licenses | the root `NOTICE.md` (required notices), `LICENSES.md` (per-file report) |

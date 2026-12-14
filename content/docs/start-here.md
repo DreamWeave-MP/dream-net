@@ -46,6 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut server = Server::new(
         ServerConfig {
             public_address: "127.0.0.1:0".parse()?,
+            bind_address: None,
             protocol_id: PROTOCOL,
             max_clients: 8,
             transport: TransportConfig::default(),

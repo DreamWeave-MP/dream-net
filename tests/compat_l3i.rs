@@ -315,6 +315,7 @@ fn caller_owned_buffers_survive_thousands_of_frames_with_two_peers() {
     let mut server = Server::new(
         ServerConfig {
             public_address: localhost(),
+            bind_address: None,
             protocol_id: PROTOCOL,
             max_clients: 2,
             transport: TransportConfig::default(),
@@ -487,6 +488,7 @@ fn the_network_phase_runs_no_host_code() {
     let mut server = Server::new(
         ServerConfig {
             public_address: localhost(),
+            bind_address: None,
             protocol_id: PROTOCOL,
             max_clients: 2,
             transport: TransportConfig::default(),

@@ -71,6 +71,11 @@ sodium_library_minimal(void)
 # include <sys/mman.h>
 #endif
 
+/* dream-net patch 0007: the Xbox branches below compile the random source out */
+#if defined(_WIN32) && ( defined(_XBOX_ONE) || defined(_GAMING_XBOX) )
+# error "this libsodium subset has no random source on Xbox, so keys and nonces would not be random"
+#endif
+
 #ifdef _WIN32
 # include <windows.h>
 # if !defined(_XBOX_ONE) && !defined(_GAMING_XBOX)

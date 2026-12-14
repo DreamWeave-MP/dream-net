@@ -92,7 +92,7 @@ struct netcode_client_t * dn_native_nc_client_create( const char * address, doub
     *os_error = 0;
     struct netcode_client_config_t config;
     netcode_default_client_config( &config );
-    /* NETCODE_CONST is empty under clang-cl (no __STDC__); netcode only reads the address */
+    /* NETCODE_CONST is empty under clang-cl (no __STDC__); netcode only reads the addresses */
     struct netcode_client_t * client = netcode_client_create( ( NETCODE_CONST char * ) address, &config, time );
     if ( !client )
     {
@@ -166,6 +166,7 @@ static void dn_native_nc_server_callback( void * context, int client_index, int 
 }
 
 dn_native_nc_server_t * dn_native_nc_server_create( const char * address,
+                                                    const char * bind_address,
                                                     uint64_t protocol_id,
                                                     const uint8_t * private_key,
                                                     int max_connect_token_lifetime,
@@ -188,6 +189,7 @@ dn_native_nc_server_t * dn_native_nc_server_create( const char * address,
     config.protocol_id = protocol_id;
     memcpy( config.private_key, private_key, NETCODE_KEY_BYTES );
     config.max_connect_token_lifetime = max_connect_token_lifetime;
+    config.bind_address = ( NETCODE_CONST char * ) bind_address;
     config.callback_context = s;
     config.connect_disconnect_callback = dn_native_nc_server_callback;
 

@@ -205,23 +205,30 @@ const _: u32 = dream_net::server::DEFAULT_MAX_CONNECT_TOKEN_LIFETIME;
 
 // ---------------------------------------------------------------- ServerConfig and Server
 
-/// `ServerConfig` is an exhaustive struct with exactly these four fields: hosts build it as a
+/// `ServerConfig` is an exhaustive struct with exactly these five fields: hosts build it as a
 /// literal (l3i does), so a new field would break them.
 fn server_config(address: SocketAddr) -> ServerConfig {
     let config = ServerConfig {
         public_address: address,
+        bind_address: None,
         protocol_id: 1,
         max_clients: 4,
         transport: TransportConfig::default(),
     };
     let ServerConfig {
         public_address,
+        bind_address,
         protocol_id,
         max_clients,
         transport,
     } = config.clone();
-    let _: (SocketAddr, u64, usize, TransportConfig) =
-        (public_address, protocol_id, max_clients, transport);
+    let _: (SocketAddr, Option<SocketAddr>, u64, usize, TransportConfig) = (
+        public_address,
+        bind_address,
+        protocol_id,
+        max_clients,
+        transport,
+    );
     let _: bool = config == config.clone();
     let _ = format!("{config:?}");
     config
@@ -454,6 +461,7 @@ fn server_and_client_creation_errors_keep_their_shape() {
     let refused = Server::new(
         ServerConfig {
             public_address: "127.0.0.1:0".parse().unwrap(),
+            bind_address: None,
             protocol_id: 1,
             max_clients: 0,
             transport: TransportConfig::default(),
@@ -471,6 +479,7 @@ fn server_and_client_creation_errors_keep_their_shape() {
     let refused = Server::new(
         ServerConfig {
             public_address: "127.0.0.1:0".parse().unwrap(),
+            bind_address: None,
             protocol_id: 1,
             max_clients: 257,
             transport: TransportConfig::default(),
@@ -506,6 +515,7 @@ fn the_additions_map_onto_the_same_error() {
     let key = dream_net::generate_key();
     let config = ServerConfig {
         public_address: "127.0.0.1:0".parse().unwrap(),
+        bind_address: None,
         protocol_id: 1,
         max_clients: 1,
         transport: TransportConfig::default(),

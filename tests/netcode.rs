@@ -76,6 +76,7 @@ impl World {
         let server = Server::new(
             ServerConfig {
                 public_address: localhost(),
+                bind_address: None,
                 protocol_id: PROTOCOL,
                 max_clients,
                 transport,

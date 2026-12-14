@@ -102,11 +102,11 @@
 //! Addresses are `SocketAddr`, IPv4 or IPv6, passed to C as `a.b.c.d:port` / `[v6]:port`
 //! strings and read back through the shim's layout-pinned flat form. netcode cannot represent an
 //! IPv6 scope id or flow label: [`Client::new`] refuses a bind address with a scope id
-//! ([`Error::Io`], `InvalidInput`) rather than binding without it; [`Server::new`] (which binds
-//! the unspecified address anyway) and [`generate_connect_token`] ignore both, as
-//! `netcode-official` did. Addresses read back always have both zero.
+//! and [`Server::new`] an address it would bind with one ([`Error::Io`], `InvalidInput`), rather
+//! than binding without it; [`generate_connect_token`] ignores both, as `netcode-official` did. Addresses read back always have both zero.
 //!
 //! A server's public address is what tokens are checked against, byte for byte (IP and port).
+//! It is also the address the server binds, unless [`ServerOptions::bind_address`] names another.
 //! Port 0 binds an ephemeral port, which [`Server::address`]/[`Server::port`] report and tokens
 //! must name (patch 0001). An unspecified public address (`0.0.0.0`/`[::]`) is accepted, but
 //! then only tokens naming that unspecified address pass the check, and a client cannot
@@ -122,7 +122,7 @@
 //! | Token predating the start (D2, S2, S5) | accepted | refused at or below the start floor (above) |
 //! | Zero-length datagram (D5, S3) | ends the receive loop for that update | skipped |
 //! | Server disconnect, multi-address token (D8, S4) | client tries the next server | client goes `Disconnected` |
-//! | Token history full (D3) | evicts the oldest entry | refuses new tokens until one expires |
+//! | Token history full (D3) | evicts the oldest entry | refuses new tokens until one expires or an unfinished handshake lapses (patch 0006) |
 //! | Token with no address of the client's family | accepted, then times out | `connect` returns `InvalidConnectToken` |
 //! | `next_event` | unbounded FIFO of every transition | bounded, per-slot synthesis (above) |
 //! | Getters for a slot | read slot state | identity captured at connect |

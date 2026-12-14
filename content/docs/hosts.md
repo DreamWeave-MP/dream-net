@@ -64,6 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new(
         ServerConfig {
             public_address: "127.0.0.1:0".parse()?,
+            bind_address: None,
             protocol_id: 0x4452_4541_4d00_0001,
             max_clients: 64,
             transport: TransportConfig::default(),
@@ -83,10 +84,16 @@ for another. Schema compatibility is checked separately, by fingerprint. `max_cl
 and 256. `new` fails with `Error::Config` if the schema does not fit the transport configuration,
 and `Error::Netcode` for a bad slot count or a socket that cannot bind.
 
-The server's socket is bound to every interface on `public_address`'s port (`0.0.0.0` or `[::]`),
-not to its IP alone, and it holds the port exclusively: `new` fails if any other socket holds that
-port on any address, and no other program can bind it afterwards, on any platform. (Windows
-allows both by default; dream-net sets `SO_EXCLUSIVEADDRUSE` there.)
+The server's socket is bound to `public_address` and to nothing else, so a server public on
+`127.0.0.1` can't be reached from another machine. `bind_address` names another address to bind:
+
+- The machine's own address, when clients come through NAT or a cloud provider's public IP that the
+  machine doesn't have. Without it `new` fails with `AddrNotAvailable`.
+- `0.0.0.0` or `[::]` with the port, to listen on every interface.
+
+It must be of the same family as `public_address`. The server holds the address exclusively: `new`
+fails if another socket holds it, and no other program can take its datagrams afterwards, on any
+platform. (Windows allows both by default; dream-net sets `SO_EXCLUSIVEADDRUSE` there.)
 
 ## Starting a client
 
@@ -180,6 +187,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let key = dream_net::generate_key();
     let config = ServerConfig {
         public_address: "127.0.0.1:0".parse()?,
+        bind_address: None,
         protocol_id: PROTOCOL,
         max_clients: 8,
         transport: TransportConfig::default(),

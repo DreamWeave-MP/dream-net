@@ -746,8 +746,15 @@ fn a_bound_port_cannot_be_taken_afterwards() {
     let server = Server::new(localhost(), PROTOCOL, &generate_key(), 0.0).unwrap();
     let client = Client::new(localhost(), 0.0).unwrap();
     let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
-    // the server holds 0.0.0.0:<port>, the client 127.0.0.1:<port>
-    for (port, bound_to_one_address) in [(server.port(), false), (client.port(), true)] {
+    let options = ServerOptions::default().with_bind_address("0.0.0.0:0".parse().unwrap());
+    let everywhere =
+        Server::with_options(localhost(), PROTOCOL, &generate_key(), 0.0, options).unwrap();
+    // the last holds 0.0.0.0:<port>, the others 127.0.0.1:<port>
+    for (port, bound_to_one_address) in [
+        (server.port(), true),
+        (client.port(), true),
+        (everywhere.port(), false),
+    ] {
         for address in ["127.0.0.1", "0.0.0.0"] {
             match UdpSocket::bind((address, port)) {
                 Err(error) => {
@@ -784,13 +791,55 @@ fn a_bound_port_cannot_be_taken_afterwards() {
     }
 }
 
+/// A server holds the address it was given and no other: 127.0.0.2 is free on the same port where
+/// the whole of 127/8 is this machine.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_server_binds_only_the_address_it_is_given() {
+    let key = generate_key();
+    let server = Server::new(localhost(), PROTOCOL, &key, 0.0).unwrap();
+    UdpSocket::bind(("127.0.0.2", server.port())).unwrap();
+    let options = ServerOptions::default().with_bind_address("0.0.0.0:0".parse().unwrap());
+    let everywhere = Server::with_options(localhost(), PROTOCOL, &key, 0.0, options).unwrap();
+    assert!(UdpSocket::bind(("127.0.0.2", everywhere.port())).is_err());
+}
+
+/// The public address is what tokens name; the bound one only says where the socket listens.
+#[test]
+fn the_bound_address_may_differ_from_the_public_one() {
+    let key = generate_key();
+    let bound = |public: &str, bind: &str| {
+        let options = ServerOptions::default().with_bind_address(bind.parse().unwrap());
+        Server::with_options(public.parse().unwrap(), PROTOCOL, &key, 0.0, options)
+    };
+    // an address this machine does not have, as behind NAT
+    let server = bound("192.0.2.1:40000", "127.0.0.1:0").unwrap();
+    assert_eq!(server.address(), "192.0.2.1:40000".parse().unwrap());
+    assert!(Server::new("192.0.2.1:40000".parse().unwrap(), PROTOCOL, &key, 0.0).is_err());
+    // a public port of 0 is the bound port
+    let server = bound("192.0.2.1:0", "127.0.0.1:0").unwrap();
+    assert_ne!(server.port(), 0);
+    for (public, bind) in [
+        ("127.0.0.1:0", "[::1]:0"),
+        ("[::1]:0", "127.0.0.1:0"),
+        ("[::1]:0", "[::1%1]:0"),
+    ] {
+        let Err(Error::Io(error)) = bound(public, bind) else {
+            panic!("{public} bound to {bind}");
+        };
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{error}");
+    }
+}
+
 #[test]
 fn creation_errors_are_reported() {
     let key = generate_key();
-    // a port already taken: by a wildcard socket, or by one bound to a single address (the
-    // server binds 0.0.0.0:<port> whatever address it is given; on Windows only patch 0002's
-    // SO_EXCLUSIVEADDRUSE refuses the second case)
-    for holder in ["0.0.0.0:0", "127.0.0.1:0"] {
+    // a port already taken: on the same address, or by a wildcard socket. Windows may let the
+    // server share with the second, whose datagrams it then takes
+    for holder in ["127.0.0.1:0", "0.0.0.0:0"] {
+        if cfg!(windows) && holder == "0.0.0.0:0" {
+            continue;
+        }
         let taken = UdpSocket::bind(holder).unwrap();
         let port = taken.local_addr().unwrap().port();
         let Err(Error::Io(error)) = Server::new(

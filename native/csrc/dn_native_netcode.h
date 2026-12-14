@@ -66,12 +66,14 @@ struct netcode_client_t * dn_native_nc_client_create( const char * address, doub
 int dn_native_nc_client_server_address( struct netcode_client_t * client, dn_native_nc_address_t * out );
 
 /*
-    Creates a netcode server whose public address is address, with the given protocol id,
+    Creates a netcode server whose public address is address and whose socket is bound to
+    bind_address (patch 0004), of the same address family, with the given protocol id,
     private key (NETCODE_KEY_BYTES) and max_connect_token_lifetime (seconds, > 0), and the
     shim's connect/disconnect callback. The key is copied into netcode's config and the local
     copy is zeroed. Errors as dn_native_nc_client_create, with netcode_server_create_error.
 */
 dn_native_nc_server_t * dn_native_nc_server_create( const char * address,
+                                                    const char * bind_address,
                                                     uint64_t protocol_id,
                                                     const uint8_t * private_key,
                                                     int max_connect_token_lifetime,

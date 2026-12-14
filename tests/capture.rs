@@ -263,11 +263,13 @@ fn wait_past_the_start_second() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn a_server_captures_its_session() {
     let key = dream_net::generate_key();
     let mut server = Server::new(
         ServerConfig {
             public_address: "127.0.0.1:0".parse().unwrap(),
+            bind_address: None,
             protocol_id: 1,
             max_clients: 2,
             transport: TransportConfig::default(),

@@ -52,6 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let config = ServerConfig {
         public_address: "127.0.0.1:0".parse()?,
+        bind_address: None,
         protocol_id: 0x4452_4541_4d00_0001,
         max_clients: 16,
         transport: TransportConfig::default(),

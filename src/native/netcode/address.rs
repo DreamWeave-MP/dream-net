@@ -1,9 +1,10 @@
 //! `SocketAddr` to netcode's address strings, and the shim's flat address back to `SocketAddr`.
 
 use core::ffi::c_char;
-use std::io::Write as _;
+use std::io::{self, Write as _};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
 
+use super::Error;
 use crate::native::sys::netcode as sys;
 
 /// Room for the longest form, `[ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]:65535` (47 bytes),
@@ -35,6 +36,17 @@ impl CAddress {
     /// A pointer to the NUL-terminated string, valid as long as `self`.
     pub(crate) fn as_ptr(&self) -> *const c_char {
         self.bytes.as_ptr().cast()
+    }
+}
+
+/// Refuses an address netcode would bind as another one: it cannot represent a scope id.
+pub(crate) fn check_bindable(address: SocketAddr) -> Result<(), Error> {
+    match address {
+        SocketAddr::V6(v6) if v6.scope_id() != 0 => Err(Error::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "netcode cannot bind an IPv6 address with a scope id",
+        ))),
+        _ => Ok(()),
     }
 }
 

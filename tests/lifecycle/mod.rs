@@ -166,6 +166,7 @@ pub fn server(key: &Key, address: SocketAddr, max_clients: usize, max_lifetime: 
     Server::with_max_token_lifetime(
         ServerConfig {
             public_address: address,
+            bind_address: None,
             protocol_id: PROTOCOL,
             max_clients,
             transport: TransportConfig::default(),

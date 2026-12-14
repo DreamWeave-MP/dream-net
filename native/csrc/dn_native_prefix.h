@@ -133,6 +133,7 @@
 #define netcode_create_payload_packet                            dn_native_netcode_create_payload_packet
 #define netcode_decrypt_aead                                     dn_native_netcode_decrypt_aead
 #define netcode_decrypt_aead_bignonce                            dn_native_netcode_decrypt_aead_bignonce
+#define netcode_decrypt_bound_challenge_token                    dn_native_netcode_decrypt_bound_challenge_token
 #define netcode_decrypt_challenge_token                          dn_native_netcode_decrypt_challenge_token
 #define netcode_decrypt_connect_token_private                    dn_native_netcode_decrypt_connect_token_private
 #define netcode_default_allocate_function                        dn_native_netcode_default_allocate_function
@@ -142,11 +143,13 @@
 #define netcode_enable_packet_tagging                            dn_native_netcode_enable_packet_tagging
 #define netcode_encrypt_aead                                     dn_native_netcode_encrypt_aead
 #define netcode_encrypt_aead_bignonce                            dn_native_netcode_encrypt_aead_bignonce
+#define netcode_encrypt_bound_challenge_token                    dn_native_netcode_encrypt_bound_challenge_token
 #define netcode_encrypt_challenge_token                          dn_native_netcode_encrypt_challenge_token
 #define netcode_encrypt_connect_token_private                    dn_native_netcode_encrypt_connect_token_private
 #define netcode_encryption_manager_add_encryption_mapping        dn_native_netcode_encryption_manager_add_encryption_mapping
 #define netcode_encryption_manager_entry_expired                 dn_native_netcode_encryption_manager_entry_expired
 #define netcode_encryption_manager_find_encryption_mapping       dn_native_netcode_encryption_manager_find_encryption_mapping
+#define netcode_encryption_manager_get_challenge_binding         dn_native_netcode_encryption_manager_get_challenge_binding
 #define netcode_encryption_manager_get_connect_token_entry_index dn_native_netcode_encryption_manager_get_connect_token_entry_index
 #define netcode_encryption_manager_get_receive_key               dn_native_netcode_encryption_manager_get_receive_key
 #define netcode_encryption_manager_get_send_key                  dn_native_netcode_encryption_manager_get_send_key
