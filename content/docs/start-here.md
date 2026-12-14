@@ -56,12 +56,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         0.0,
     )?;
 
-    // A connect token for client 1001, valid for 30 seconds, timing out after 5 silent ones.
+    // A connect token for client 1001, valid for 60 seconds, timing out after 5 silent ones. (A
+    // 30-second one would be refused this soon: see "The token" below.)
     // A real game mints it on a backend that has the key and hands it over HTTPS.
     let address = server.address();
     let user_data = [0u8; USER_DATA_BYTES];
     let token = dream_net::generate_connect_token(
-        &[address], &[address], 30, 5, 1001, PROTOCOL, &key, &user_data,
+        &[address], &[address], 60, 5, 1001, PROTOCOL, &key, &user_data,
     )?;
 
     let mut client = Client::new(
@@ -139,7 +140,11 @@ ends with `SchemaMismatch`. [Schemas and events](@/docs/schemas.md) says exactly
 
 **The token.** netcode authenticates clients with connect tokens: the server's private key signs
 and encrypts one per client, and the client presents it without ever seeing the key. The client id
-inside it, 1001 here, is what the server reports in `Connected`.
+inside it, 1001 here, is what the server reports in `Connected`. A server refuses any token that
+expires within 30 seconds of its own start, in case the token was used before a restart. This
+program mints one the moment the server starts, so it asks for 60 seconds. With a key that is new
+every time, as here, that is safe; a server that keeps its key should mint 30-second tokens, a
+second or more after it starts. The [token rules](@/docs/api/server.md#creating) say why.
 
 **The frame.** Each host did the same four things every frame: `update` with its clock, which reads
 the socket and advances timers; `poll_into` until nothing is left; `send` to queue events; and

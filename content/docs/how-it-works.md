@@ -100,5 +100,5 @@ with a camelCase name for scripts and logs.
 
 It knows event ids, channel ids, peers and bytes. It has no actors, players, replication, authority,
 RPC or rate limiting, and it never decodes a payload. The engine above it owns all of that; in
-DreamWeave, that is Luau, through [l3i](https://github.com/DreamWeave-MP/l3i)'s `@dream/net`
+DreamWeave, that is Luau, through [l3i](https://github.com/DreamWeave-MP/l3i)'s `@dream/udp`
 module.

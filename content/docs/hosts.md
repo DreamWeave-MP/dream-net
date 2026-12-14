@@ -84,16 +84,50 @@ for another. Schema compatibility is checked separately, by fingerprint. `max_cl
 and 256. `new` fails with `Error::Config` if the schema does not fit the transport configuration,
 and `Error::Netcode` for a bad slot count or a socket that cannot bind.
 
-The server's socket is bound to `public_address` and to nothing else, so a server public on
-`127.0.0.1` can't be reached from another machine. `bind_address` names another address to bind:
+## Where a server listens
 
-- The machine's own address, when clients come through NAT or a cloud provider's public IP that the
-  machine doesn't have. Without it `new` fails with `AddrNotAvailable`.
-- `0.0.0.0` or `[::]` with the port, to listen on every interface.
+A server listens on `public_address` and nowhere else, so the one above can't be reached from
+another machine. Set `bind_address` when the two differ:
 
-It must be of the same family as `public_address`. The server holds the address exclusively: `new`
-fails if another socket holds it, and no other program can take its datagrams afterwards, on any
-platform. (Windows allows both by default; dream-net sets `SO_EXCLUSIVEADDRUSE` there.)
+| The server is | `public_address` | `bind_address` |
+|---|---|---|
+| For this machine only | `127.0.0.1:40000` | `None` |
+| On a machine that has the public address | `203.0.113.7:40000` | `None` |
+| Behind NAT, or a cloud provider's public IP | `203.0.113.7:40000` | The machine's own address, such as `10.0.0.5:40000` |
+| Listening on every interface | `203.0.113.7:40000` | `0.0.0.0:40000` |
+
+```rust
+use dream_net::{ServerConfig, TransportConfig};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let config = ServerConfig {
+        public_address: "203.0.113.7:40000".parse()?, // tokens name this
+        bind_address: Some("10.0.0.5:40000".parse()?), // the socket listens here
+        protocol_id: 0x4452_4541_4d00_0001,
+        max_clients: 64,
+        transport: TransportConfig::default(),
+    };
+    assert_ne!(config.bind_address, Some(config.public_address));
+    Ok(())
+}
+```
+
+Never use `0.0.0.0` as the `public_address`: no client can connect to a token that names it.
+
+Behind NAT there is a second way, which needs no `bind_address`: give the server its own address as
+`public_address`, and put that address in the token's internal list and the public one in its public
+list.
+
+`new` fails with an `Error::Netcode` around an I/O error when it can't listen there:
+
+| `ErrorKind` | Why |
+|---|---|
+| `AddrNotAvailable` | This machine doesn't have the address. Behind NAT, set `bind_address` |
+| `AddrInUse` | Another socket holds it |
+| `InvalidInput` | `bind_address` is IPv4 and `public_address` IPv6 or the other way round, or the address has an IPv6 scope id |
+
+The server holds its address exclusively: no other program can take its datagrams afterwards, on
+any platform. (Windows allows that by default; dream-net sets `SO_EXCLUSIVEADDRUSE` there.)
 
 ## Starting a client
 
@@ -194,8 +228,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut server = Server::new(config, &key, schema(1)?, 0.0)?;
     let address = server.address();
+    // 60 seconds, because a 30-second token is refused in the second the server starts
     let token = dream_net::generate_connect_token(
-        &[address], &[address], 30, 5, 7, PROTOCOL, &key, &[0; USER_DATA_BYTES],
+        &[address], &[address], 60, 5, 7, PROTOCOL, &key, &[0; USER_DATA_BYTES],
     )?;
 
     // the client was built against catalogue version 2
@@ -280,6 +315,6 @@ Dropping a `Client` disconnects it.
 ## From Luau
 
 DreamWeave's scripts use dream-net through [l3i](https://github.com/DreamWeave-MP/l3i), which binds
-it as the `@dream/net` module. The host creates each `Server` in Rust and hands it to scripts, so
-the private key never reaches Luau, and scripts may create clients only when the runtime grants
-them the capability. The module is l3i's, and documented with it.
+it as the `@dream/udp` module. A host can create a `Server` in Rust and hand it to scripts, and
+scripts can create servers and clients themselves when the runtime grants them the capability.
+Either way the private key never reaches Luau. The module is l3i's, and documented with it.

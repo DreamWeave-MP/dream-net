@@ -25,6 +25,17 @@ fingerprint.
   `ProtocolMismatch`, on both ends, rather than misreading each other. Every release so far
   speaks wire format 2.
 
+### From 2.x to 3.0
+
+3.0.0 and 2.1.0 connect to each other, so servers and clients can move one at a time. Only servers
+need a change:
+
+1. Add `bind_address: None` to every `ServerConfig`.
+2. If the machine doesn't have the address in `public_address` (NAT, a cloud provider's public IP),
+   set `bind_address` to one it has. `Server::new` fails with `AddrNotAvailable` until you do.
+3. If clients connect through more than one of the machine's addresses, set `bind_address` to
+   `0.0.0.0` or `[::]` with the port. 2.x always listened that way.
+
 ## Rust and dependencies
 
 - **Rust 1.95** or newer, declared as `rust-version` and checked in CI. Edition 2024.
