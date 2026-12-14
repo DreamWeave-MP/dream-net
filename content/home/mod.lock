@@ -178,6 +178,41 @@
       "groups": [],
       "extensions": {},
       "critical_extensions": []
+    },
+    {
+      "version": "3.0.0",
+      "locked_from": "3257ce7e8faf539ef79103faa35395bb332e3aed",
+      "artifacts": [
+        {
+          "id": "crate",
+          "format": "crate",
+          "filename": "dream-net-3.0.0.crate",
+          "media_type": "application/gzip",
+          "size": 511995,
+          "digests": {
+            "sha256": "4dc5da1b20bd4633d46bbba98eab9fcd74236fe37a50263361b5a1042109e2f1"
+          }
+        }
+      ],
+      "runtimes": {},
+      "platforms": [],
+      "provides": [],
+      "relationships": [],
+      "components": [
+        {
+          "id": "main",
+          "name": "dream-net",
+          "path": ".",
+          "required": true,
+          "default": true,
+          "requires": [],
+          "conflicts": [],
+          "suggested_with": []
+        }
+      ],
+      "groups": [],
+      "extensions": {},
+      "critical_extensions": []
     }
   ]
 }
