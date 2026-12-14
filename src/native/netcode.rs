@@ -122,7 +122,7 @@
 //! | Token predating the start (D2, S2, S5) | accepted | refused at or below the start floor (above) |
 //! | Zero-length datagram (D5, S3) | ends the receive loop for that update | skipped |
 //! | Server disconnect, multi-address token (D8, S4) | client tries the next server | client goes `Disconnected` |
-//! | Token history full (D3) | evicts the oldest entry | refuses new tokens until one expires |
+//! | Token history full (D3) | evicts the oldest entry | refuses new tokens until one expires or an unfinished handshake lapses (patch 0006) |
 //! | Token with no address of the client's family | accepted, then times out | `connect` returns `InvalidConnectToken` |
 //! | `next_event` | unbounded FIFO of every transition | bounded, per-slot synthesis (above) |
 //! | Getters for a slot | read slot state | identity captured at connect |

@@ -1,0 +1,120 @@
+--- a/netcode/netcode.c
++++ b/netcode/netcode.c
+@@ -4309,6 +4309,7 @@ struct netcode_connect_token_entry_t
+ {
+     int state;
+     double time;                    // server time the entry was created. never refreshed afterwards
++    double lapse_time;              // server time after which a pending entry can no longer connect. negative if never
+     uint64_t expire_timestamp;      // when the connect token expires, and with it this entry
+     uint8_t mac[NETCODE_MAC_BYTES];
+     uint8_t client_salt[NETCODE_CONNECT_SALT_BYTES];
+@@ -4322,6 +4323,7 @@ void netcode_connect_token_entries_reset( struct netcode_connect_token_entry_t *
+     {
+         connect_token_entries[i].state = NETCODE_CONNECT_TOKEN_ENTRY_FREE;
+         connect_token_entries[i].time = -1000.0;
++        connect_token_entries[i].lapse_time = -1.0;
+         connect_token_entries[i].expire_timestamp = 0;
+         memset( connect_token_entries[i].mac, 0, NETCODE_MAC_BYTES );
+         sodium_memzero( connect_token_entries[i].client_salt, NETCODE_CONNECT_SALT_BYTES );
+@@ -4341,9 +4343,16 @@ void netcode_connect_token_entries_reset( struct netcode_connect_token_entry_t *
+     reopening the token for another attempt. A consumed entry admits nothing, whatever the
+     address, so a connect token is usable for at most one session.
+ 
+-    An entry lives until its connect token expires. A history whose entries all hold unexpired
+-    connect tokens refuses a new connect token instead of evicting one, because evicting is
+-    how a flood of connect tokens would reopen a token that has already been used.
++    A consumed entry lives until its connect token expires. A history never evicts one to take
++    a new connect token, because evicting is how a flood of connect tokens would reopen a token
++    that has already been used.
++
++    dream-net patch 0006: a pending entry gives way once its handshake has lapsed, but only when
++    the history has no other room. Its connect token established no session, and none can be
++    established from that attempt any more: the last connection request the entry admits comes
++    timeout_seconds after its creation, and an encryption mapping that never connected expires
++    timeout_seconds after the last request. With timeout_seconds of zero or less neither
++    happens, and the entry lives until its connect token expires.
+ */
+ 
+ int netcode_connect_token_entries_find_or_add( struct netcode_connect_token_entry_t * connect_token_entries, 
+@@ -4365,6 +4374,7 @@ int netcode_connect_token_entries_find_or_add( struct netcode_connect_token_entr
+ 
+     int matching_token_index = -1;
+     int free_token_index = -1;
++    int lapsed_token_index = -1;
+ 
+     int i;
+     for ( i = 0; i < NETCODE_MAX_CONNECT_TOKEN_ENTRIES; i++ )
+@@ -4381,17 +4391,29 @@ int netcode_connect_token_entries_find_or_add( struct netcode_connect_token_entr
+         {
+             free_token_index = i;
+         }
++
++        if ( lapsed_token_index == -1 && 
++             connect_token_entries[i].state == NETCODE_CONNECT_TOKEN_ENTRY_PENDING && 
++             connect_token_entries[i].lapse_time >= 0.0 && 
++             connect_token_entries[i].lapse_time < time )
++        {
++            lapsed_token_index = i;
++        }
+     }
+ 
+     // if no entry is found with the mac, this is a new connect token
+ 
+     if ( matching_token_index == -1 )
+     {
++        if ( free_token_index == -1 )
++            free_token_index = lapsed_token_index;
++
+         if ( free_token_index == -1 )
+             return NETCODE_CONNECT_TOKEN_HISTORY_FULL;
+ 
+         connect_token_entries[free_token_index].state = NETCODE_CONNECT_TOKEN_ENTRY_PENDING;
+         connect_token_entries[free_token_index].time = time;
++        connect_token_entries[free_token_index].lapse_time = timeout_seconds > 0 ? ( time + timeout_seconds ) + timeout_seconds : -1.0;
+         connect_token_entries[free_token_index].expire_timestamp = expire_timestamp;
+         connect_token_entries[free_token_index].address = *address;
+         memcpy( connect_token_entries[free_token_index].mac, mac, NETCODE_MAC_BYTES );
+@@ -11835,8 +11857,8 @@ void test_connect_token_entries()
+     check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 110.0, timeout_seconds ) == NETCODE_CONNECT_TOKEN_ENTRY_REFUSED );
+     check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_b, mac, salt_a, expire_timestamp, current_timestamp, 110.0, timeout_seconds ) == NETCODE_CONNECT_TOKEN_ENTRY_REFUSED );
+ 
+-    // a history whose entries all hold unexpired connect tokens refuses a new connect token
+-    // instead of evicting one
++    // a history whose entries are all consumed or still able to connect refuses a new connect
++    // token instead of evicting one
+ 
+     int i;
+     for ( i = 1; i < NETCODE_MAX_CONNECT_TOKEN_ENTRIES; i++ )
+@@ -11851,7 +11873,31 @@ void test_connect_token_entries()
+     mac[0] = 0xFF;
+     mac[1] = 0xFF;
+ 
+-    check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 500.0, timeout_seconds ) == NETCODE_CONNECT_TOKEN_HISTORY_FULL );
++    check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 460.0, timeout_seconds ) == NETCODE_CONNECT_TOKEN_HISTORY_FULL );
++
++    // a pending entry gives way once its handshake has lapsed. the consumed entry never does
++
++    int lapsed = netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 460.1, timeout_seconds );
++    check( lapsed >= 0 );
++    check( lapsed != index );
++    check( connect_token_entries[index].state == NETCODE_CONNECT_TOKEN_ENTRY_CONSUMED );
++
++    for ( i = 2; i < NETCODE_MAX_CONNECT_TOKEN_ENTRIES; i++ )
++    {
++        memset( mac, 0, NETCODE_MAC_BYTES );
++        mac[0] = (uint8_t) i;
++        mac[1] = (uint8_t) ( i >> 8 );
++        mac[2] = 1;
++        check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 460.1, -1 ) >= 0 );
++    }
++
++    // entries with no timeout never lapse, so only the first one taken above gives way
++
++    memset( mac, 0, NETCODE_MAC_BYTES );
++    mac[2] = 2;
++    check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 1000.0, -1 ) == lapsed );
++    mac[2] = 3;
++    check( netcode_connect_token_entries_find_or_add( connect_token_entries, &address_a, mac, salt_a, expire_timestamp, current_timestamp, 1000.0, -1 ) == NETCODE_CONNECT_TOKEN_HISTORY_FULL );
+ 
+     // the consumed entry is still refusing its connect token, and was not evicted by the flood
+ 

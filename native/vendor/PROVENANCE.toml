@@ -57,9 +57,9 @@ path = "netcode/netcode.c"
 upstream = "netcode"
 upstream_path = "netcode.c"
 git_blob = "34ea1bdfbb1816840e67b42b1e3d0ce2cfe824e7"
-sha256 = "8683e066bc8b831dbd1d38781c66c3659c0a0a5209bbb7776dfcf275167780c9"
+sha256 = "9755b77d4083943d73ad8892cc97d1e511cd51c63e37fb8f0002617f1fefb94c"
 role = "source"
-patched_by = "0001-netcode-server-port-zero-public-address.patch, 0002-netcode-windows-exclusive-address-use.patch, 0003-netcode-windows-keep-socket-error.patch, 0004-netcode-server-bind-address.patch, 0005-netcode-bind-challenge-to-connect-token.patch"
+patched_by = "0001-netcode-server-port-zero-public-address.patch, 0002-netcode-windows-exclusive-address-use.patch, 0003-netcode-windows-keep-socket-error.patch, 0004-netcode-server-bind-address.patch, 0005-netcode-bind-challenge-to-connect-token.patch, 0006-netcode-release-lapsed-handshakes.patch"
 
 [[file]]
 path = "netcode/netcode.h"
@@ -170,3 +170,10 @@ sha256 = "94307ac29bd119adadbcb9e7c3a3d8938bfc7bedcd8966bfa8476ad8aaf1f5f0"
 applies_to = "netcode/netcode.c"
 approved = "2026-12-14, project owner"
 reason = "netcode_server_process_connection_response_packet takes the client id and user data from the challenge token without checking that the challenge token was issued for the connect token and attempt its encryption mapping belongs to. The challenge token is now sealed with the connect token's MAC and the attempt's server nonce as associated data and opened with those of the mapping the response arrived under, so it decrypts only for them. Only the server seals and opens challenge tokens and their size and framing are unchanged, so the wire format is too. Not yet sent upstream."
+
+[[patch]]
+file = "0006-netcode-release-lapsed-handshakes.patch"
+sha256 = "5a292c65fd50aaba81d559bfab43c6c612121b238c49b0ebe685c29a64b6b1ac"
+applies_to = "netcode/netcode.c"
+approved = "2026-12-14, project owner"
+reason = "netcode_connect_token_entries_find_or_add keeps a pending entry, whose connect token was presented but never connected, until that token expires, so abandoned handshakes can fill the 2048-entry history and every new connect token is refused for as long as they live. A pending entry now records when its attempt can no longer complete (two timeouts after it was created: the last request it admits, plus the life of the encryption mapping that request renews) and gives way after that, only when the history has no free or expired entry. Consumed entries still live until their connect tokens expire, so a token that established a session is never reopened, and a token without a timeout is treated as before. Not yet sent upstream."
